@@ -77,9 +77,11 @@ def admin_dashboard(conn: sqlite3.Connection) -> dict:
         )
     from app.service import portfolio_totals
 
+    # Un total por divisa: sumar dólares y euros sin convertir no significa nada.
+    currencies = sorted({a["currency"] for a in assets})
     return {
         "updated_at": db.get_meta(conn, "last_refresh"),
         "assets": assets,
-        "totals": portfolio_totals(assets),
+        "totals": {cur: portfolio_totals([a for a in assets if a["currency"] == cur]) for cur in currencies},
         "by_kind": {"stock": sum(1 for a in assets if a["kind"] == "stock"), "etf": sum(1 for a in assets if a["kind"] == "etf")},
     }

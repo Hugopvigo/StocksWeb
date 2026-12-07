@@ -67,8 +67,8 @@ def test_admin_with_good_credentials_returns_private_totals(client):
     assert r.status_code == 200
     data = r.json()
     assert data["assets"][0]["quantity"] == 10
-    assert data["totals"]["value"] == 2298.7
-    assert data["totals"]["pnl"] == 298.7
+    assert data["totals"]["USD"]["value"] == 2298.7
+    assert data["totals"]["USD"]["pnl"] == 298.7
 
 
 def test_create_and_delete_asset_require_auth(client):
@@ -101,3 +101,56 @@ def test_healthz_is_public(client):
 
 def test_health_alias_is_public(client):
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_scheduler_is_on_by_default_without_conn(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "s.db"))
+    calls = []
+    monkeypatch.setattr(main.asyncio, "create_task", lambda coro: calls.append(coro) or coro.close())
+    app = main.create_app(refresh_fn=lambda c: None)
+    with TestClient(app):
+        pass
+    assert calls, "la actualización programada no arrancó"
+
+
+def test_empty_admin_password_rejects_everything(conn, monkeypatch):
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "")
+    client = TestClient(main.create_app(conn=conn, refresh_fn=lambda c: None))
+    assert client.get("/api/admin/dashboard", auth=("admin", "")).status_code == 401
+
+
+def test_non_ascii_credentials_are_401_not_500(client):
+    assert client.get("/api/admin/dashboard", auth=("hugó", "contraseña")).status_code == 401
+
+
+def test_too_many_failures_are_throttled(client, monkeypatch):
+    monkeypatch.setattr(main, "_failures", main.deque())
+    for _ in range(main.MAX_FAILURES):
+        assert client.get("/api/admin/dashboard", auth=("hugo", "mal")).status_code == 401
+    assert client.get("/api/admin/dashboard", auth=AUTH).status_code == 429
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"ticker": "msft.us", "quantity": "inf"},
+        {"ticker": "msft.us", "quantity": -1},
+        {"ticker": "msft.us", "avg_buy": "abc"},
+        {"ticker": "msft.us", "override_price": "nan"},
+        {"ticker": "<script>"},
+        {"ticker": ""},
+    ],
+)
+def test_save_asset_rejects_bad_input(client, payload):
+    assert client.post("/api/admin/assets", json=payload, auth=AUTH).status_code == 400
+
+
+def test_totals_are_split_by_currency(client, conn):
+    db.upsert_asset(conn, {"ticker": "san.mc", "name": "Santander", "kind": "stock", "quantity": 100, "avg_buy": 4, "override_price": None})
+    db.upsert_quote(conn, "san.mc", {"price": 5.0, "currency": "EUR"})
+
+    totals = client.get("/api/admin/dashboard", auth=AUTH).json()["totals"]
+
+    assert totals["EUR"]["value"] == 500.0
+    assert totals["USD"]["value"] == 2298.7

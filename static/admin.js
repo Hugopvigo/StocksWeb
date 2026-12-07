@@ -31,14 +31,21 @@
     return text("span", cls + " num", (value > 0 ? "+" : "") + money(value, cur));
   }
 
+  // Un total por divisa (no se convierten), separados por " · ".
   function renderTotals(data) {
-    var t = data.totals || {};
-    $("t-value").textContent = money(t.value);
-    $("t-cost").textContent = money(t.cost);
-    $("t-pnl").textContent = money(t.pnl);
+    var totals = data.totals || {};
+    var curs = Object.keys(totals);
+    function join(fn) {
+      return curs.length ? curs.map(function (c) { return fn(totals[c], c); }).join(" · ") : "—";
+    }
+    $("t-value").textContent = join(function (t, c) { return money(t.value, c); });
+    $("t-cost").textContent = join(function (t, c) { return money(t.cost, c); });
+    $("t-pnl").textContent = join(function (t, c) { return money(t.pnl, c); });
     var pct = $("t-pct");
-    pct.textContent = t.pnl_pct == null ? "—" : (t.pnl_pct > 0 ? "+" : "") + t.pnl_pct + " %";
-    pct.className = "value num " + (t.pnl_pct > 0 ? "up" : t.pnl_pct < 0 ? "down" : "flat");
+    pct.textContent = join(function (t) { return t.pnl_pct == null ? "—" : (t.pnl_pct > 0 ? "+" : "") + t.pnl_pct + " %"; });
+    var signs = curs.map(function (c) { return Math.sign(totals[c].pnl_pct || 0); });
+    var all = signs.every(function (s) { return s === signs[0]; }) ? signs[0] : 0;
+    pct.className = "value num " + (all > 0 ? "up" : all < 0 ? "down" : "flat");
   }
 
   function renderRows(data) {

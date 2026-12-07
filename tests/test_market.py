@@ -62,3 +62,14 @@ def test_refresh_keeps_last_price_when_fetch_fails(conn):
 
     assert db.get_quote(conn, "AAPL")["price"] == 100.0
     assert "red caída" in db.get_quote(conn, "AAPL")["error"]
+
+
+def test_refresh_keeps_currency_when_fetch_fails(conn):
+    db.upsert_quote(conn, "AAPL", {"price": 10.0, "currency": "EUR"})
+
+    def always_fail(ticker):
+        raise RuntimeError("red caída")
+
+    market.refresh(conn, fetch_chart=always_fail)
+
+    assert db.get_quote(conn, "AAPL")["currency"] == "EUR"

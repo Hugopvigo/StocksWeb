@@ -37,6 +37,7 @@ def refresh(conn: sqlite3.Connection, fetch_chart=default_fetch_chart) -> dict:
                     "prev_close": old.get("prev_close"),
                     "change_pct": old.get("change_pct"),
                     "as_of": old.get("as_of"),
+                    "currency": old.get("currency"),
                     "error": f"{type(exc).__name__}: {exc}"[:180],
                 },
             )

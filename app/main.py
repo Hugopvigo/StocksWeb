@@ -143,6 +143,10 @@ def create_app(conn: sqlite3.Connection | None = None, refresh_fn=None, schedule
     def index():
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/robots.txt", response_class=FileResponse)
+    def robots():
+        return FileResponse(STATIC_DIR / "robots.txt")
+
     @app.get("/admin", response_class=FileResponse)
     def admin(_=Depends(check_auth)):
         return FileResponse(STATIC_DIR / "admin.html")

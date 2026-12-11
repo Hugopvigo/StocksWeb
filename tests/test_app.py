@@ -154,3 +154,11 @@ def test_totals_are_split_by_currency(client, conn):
 
     assert totals["EUR"]["value"] == 500.0
     assert totals["USD"]["value"] == 2298.7
+
+
+def test_robots_allows_crawling(client):
+    r = client.get("/robots.txt")
+
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/plain")
+    assert r.text.splitlines() == ["User-agent: *", "Allow: /"]
